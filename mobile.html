@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mecanum 車子教育積木控制版 v8</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, "Noto Sans TC", sans-serif;
+      background: #eef2f5;
+      color: #333;
+    }
+
+    header {
+      background: #fff;
+      padding: 15px 20px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 15px;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 22px;
+      color: #2c3e50;
+    }
+
+    .config-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex: 1;
+    }
+
+    .config-row input {
+      padding: 8px 12px;
+      font-size: 15px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      width: 180px;
+    }
+
+    .status-badge {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 14px;
+      font-weight: bold;
+      background: #e0e0e0;
+      color: #555;
+    }
+
+    .status-badge.online { background: #d4edda; color: #155724; }
+    .status-badge.offline { background: #f8d7da; color: #721c24; }
+    .status-badge.checking { background: #fff3cd; color: #856404; }
+
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 0 15px 30px;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+
+    .panel-title {
+      font-size: 18px;
+      margin: 0 0 15px;
+      color: #2c3e50;
+      border-bottom: 2px solid #ecf0f1;
+      padding-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    button {
+      padding: 10px 16px;
+      font-size: 15px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      transition: background 0.2s, transform 0.1s;
+      user-select: none;
+    }
+
+    button:active:not(:disabled) {
+      transform: translateY(2px);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .btn-primary { background: #3498db; color: #fff; }
+    .btn-primary:hover { background: #2980b9; }
+    
+    .btn-success { background: #2ecc71; color: #fff; }
+    .btn-success:hover { background: #27ae60; }
+    
+    .btn-danger { background: #e74c3c; color: #fff; }
+    .btn-danger:hover { background: #c0392b; }
+    
+    .btn-warning { background: #f1c40f; color: #333; }
+    .btn-warning:hover { background: #f39c12; }
+
+    .btn-outline { background: transparent; border: 2px solid #bdc3c7; color: #7f8c8d; }
+    .btn-outline:hover { background: #ecf0f1; }
+
+    /* Canvas Area */
+    .canvas-container {
+      text-align: center;
+      margin-bottom: 15px;
+      background: #f9f9f9;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    canvas {
+      background: #fff;
+      border: 1px dashed #ccc;
+      max-width: 100%;
+    }
+
+    /* Block Programming Area */
+    .toolbox {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .toolbox button {
+      padding: 8px 12px;
+      font-size: 14px;
+      background: #9b59b6;
+      color: #fff;
+    }
+    
+    .toolbox button[data-action="stop"] { background: #e74c3c; }
+
+    .workspace-controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 15px;
+    }
+
+    .workspace {
+      min-height: 200px;
+      background: #fdfdfd;
+      border: 2px dashed #bdc3c7;
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .block {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #8e44ad;
+      color: #fff;
+      padding: 10px 15px;
+      border-radius: 8px;
+      cursor: grab;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      transition: opacity 0.2s;
+    }
+    
+    .block.dragging {
+      opacity: 0.4;
+    }
+
+    .block.running {
+      background: #f39c12;
+      box-shadow: 0 0 0 3px rgba(243, 156, 18, 0.4);
+    }
+
+    .block[data-action="stop"] { background: #c0392b; }
+
+    .block-handle {
+      cursor: grab;
+      font-size: 18px;
+      opacity: 0.7;
+    }
+
+    .block-name {
+      font-weight: bold;
+      width: 50px;
+    }
+
+    .block-input {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255,255,255,0.2);
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+
+    .block-input input {
+      width: 70px;
+      padding: 4px;
+      border: none;
+      border-radius: 4px;
+      text-align: center;
+      font-weight: bold;
+    }
+
+    .block-delete {
+      margin-left: auto;
+      background: rgba(255,255,255,0.2);
+      border: none;
+      color: #fff;
+      border-radius: 50%;
+      width: 28px;
+      height: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .block-delete:hover { background: rgba(255,255,255,0.4); }
+
+    /* Manual Control Pad */
+    .pad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 15px;
+    }
+    .pad button {
+      min-height: 50px;
+      background: #ecf0f1;
+      color: #333;
+    }
+    .pad button.stop {
+      background: #ffcccc;
+      color: #c0392b;
+    }
+
+    .system-log {
+      margin-top: 15px;
+      font-size: 13px;
+      color: #7f8c8d;
+      max-height: 100px;
+      overflow-y: auto;
+      background: #f9f9f9;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #eee;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Mecanum 車子教育版</h1>
+    <div class="config-row">
+      <label>車子網址:</label>
+      <input id="baseUrl" value="http://192.168.4.1" spellcheck="false" />
+      <button id="statusBtn" class="btn-outline">檢查連線</button>
+    </div>
+    <div id="connectionStatus" class="status-badge checking">尚未連線</div>
+    <div id="lockStatus" class="status-badge online">待機中</div>
+  </header>
+
+  <main>
+    <!-- 左側：任務與目標路線 -->
+    <div class="panel">
+      <h2 class="panel-title">
+        目標路線
+        <button id="generateRouteBtn" class="btn-primary">產生新路線</button>
+      </h2>
+      <div class="canvas-container">
+        <canvas id="targetCanvas" width="500" height="500"></canvas>
+      </div>
+
+      <h2 class="panel-title" style="margin-top: 30px;">手動測試區</h2>
+      <div class="pad">
+        <button type="button" data-manual="rotleft">左旋</button>
+        <button type="button" data-manual="forward">前進</button>
+        <button type="button" data-manual="rotright">右旋</button>
+        <button type="button" data-manual="left">左移</button>
+        <button type="button" data-manual="stop" class="stop">停止</button>
+        <button type="button" data-manual="right">右移</button>
+        <span></span>
+        <button type="button" data-manual="backward">後退</button>
+        <span></span>
+      </div>
+    </div>
+
+    <!-- 右側：積木編程與實際執行 -->
+    <div class="panel">
+      <h2 class="panel-title">積木工作區</h2>
+      <div class="toolbox">
+        <button data-add-block="forward">前進</button>
+        <button data-add-block="backward">後退</button>
+        <button data-add-block="left">左移</button>
+        <button data-add-block="right">右移</button>
+        <button data-add-block="rotleft">左旋</button>
+        <button data-add-block="rotright">右旋</button>
+        <button data-add-block="stop">停止</button>
+      </div>
+
+      <div class="workspace-controls">
+        <button id="runBlocksBtn" class="btn-success">▶ 執行積木</button>
+        <button id="emergencyStopBtn" class="btn-danger">■ 緊急停止</button>
+        <button id="clearBlocksBtn" class="btn-outline" style="margin-left: auto;">清空工作區</button>
+      </div>
+
+      <div id="workspace" class="workspace">
+        <!-- 積木會動態加在這裡 -->
+      </div>
+
+      <h2 class="panel-title" style="margin-top: 30px;">實際路線與分析</h2>
+      <div style="display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap;">
+        <div class="canvas-container">
+          <canvas id="actualCanvas" width="500" height="500"></canvas>
+        </div>
+        <div style="flex: 1; min-width: 200px;">
+          <div class="system-log" id="systemLog">系統準備就緒。</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // --- 系統設定與狀態 ---
+    const POLL_INTERVAL_MS = 650;
+    const STATUS_TIMEOUT_MS = 2500;
+    const RETRY_GAP_MS = 450;
+    
+    let requestBusy = false;
+    let isExecutingBlocks = false;
+    let abortExecution = false;
+    let lastKnownCount = null;
+
+    const labels = {
+      forward: "前進",
+      backward: "後退",
+      left: "左移",
+      right: "右移",
+      rotleft: "左旋",
+      rotright: "右旋",
+      stop: "停止"
+    };
+
+    // --- 資料模型 ---
+    let blockWorkspace = []; // { id, action, ms }
+    let targetRoute = []; // { action, ms }
+
+    // --- DOM 元素 ---
+    const baseUrlInput = document.getElementById("baseUrl");
+    const connectionStatus = document.getElementById("connectionStatus");
+    const lockStatus = document.getElementById("lockStatus");
+    const workspaceContainer = document.getElementById("workspace");
+    const targetCanvas = document.getElementById("targetCanvas");
+    const actualCanvas = document.getElementById("actualCanvas");
+    const systemLog = document.getElementById("systemLog");
+
+    // 按鈕
+    const runBlocksBtn = document.getElementById("runBlocksBtn");
+    const emergencyStopBtn = document.getElementById("emergencyStopBtn");
+    const clearBlocksBtn = document.getElementById("clearBlocksBtn");
+    const generateRouteBtn = document.getElementById("generateRouteBtn");
+    const statusBtn = document.getElementById("statusBtn");
+
+    // --- 工具函式 ---
+    function generateId() {
+      return Math.random().toString(36).substr(2, 9);
+    }
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function log(msg) {
+      const p = document.createElement("div");
+      p.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      systemLog.appendChild(p);
+      systemLog.scrollTop = systemLog.scrollHeight;
+    }
+
+    function setBadge(el, text, type) {
+      el.textContent = text;
+      el.className = `status-badge ${type}`;
+    }
+
+    function setLock(locked, text = "鎖定中") {
+      requestBusy = locked;
+      runBlocksBtn.disabled = locked;
+      generateRouteBtn.disabled = locked;
+      clearBlocksBtn.disabled = locked;
+      statusBtn.disabled = locked;
+      document.querySelectorAll('.toolbox button').forEach(b => b.disabled = locked);
+      document.querySelectorAll('.block-input input').forEach(inp => inp.disabled = locked);
+      
+      // 手動控制區除了停止，其他鎖定
+      document.querySelectorAll('button[data-manual]').forEach(b => {
+        if (b.dataset.manual !== 'stop') b.disabled = locked;
+      });
+
+      if (locked) {
+        setBadge(lockStatus, text, "checking");
+      } else {
+        setBadge(lockStatus, "待機中", "online");
+      }
+    }
+
+    // --- 積木操作邏輯 ---
+    function addBlock(action) {
+      if (requestBusy) return;
+      const ms = action === "stop" ? 0 : 250;
+      const block = { id: generateId(), action, ms };
+      blockWorkspace.push(block);
+      renderWorkspace();
+      updateActualRoute();
+    }
+
+    function removeBlock(id) {
+      if (requestBusy) return;
+      blockWorkspace = blockWorkspace.filter(b => b.id !== id);
+      renderWorkspace();
+      updateActualRoute();
+    }
+
+    function updateBlockMs(id, msValue) {
+      const block = blockWorkspace.find(b => b.id === id);
+      if (block) {
+        let val = parseInt(msValue, 10);
+        if (isNaN(val) || val < 50) val = 50;
+        if (val > 5000) val = 5000;
+        if (block.action === "stop") val = 0;
+        block.ms = val;
+        updateActualRoute();
+      }
+    }
+
+    // --- Drag and Drop ---
+    let dragSrcId = null;
+
+    function handleDragStart(e) {
+      if (requestBusy) return e.preventDefault();
+      dragSrcId = e.target.dataset.id;
+      e.target.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragSrcId);
+    }
+
+    function handleDragOver(e) {
+      if (requestBusy) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const draggingEl = document.querySelector('.dragging');
+      const container = workspaceContainer;
+      const afterElement = getDragAfterElement(container, e.clientY);
+      if (afterElement == null) {
+        container.appendChild(draggingEl);
+      } else {
+        container.insertBefore(draggingEl, afterElement);
+      }
+    }
+
+    function handleDragEnd(e) {
+      e.target.classList.remove('dragging');
+      // 重建陣列順序
+      const newWorkspace = [];
+      const blocks = workspaceContainer.querySelectorAll('.block');
+      blocks.forEach(el => {
+        const id = el.dataset.id;
+        const block = blockWorkspace.find(b => b.id === id);
+        if (block) newWorkspace.push(block);
+      });
+      blockWorkspace = newWorkspace;
+      updateActualRoute();
+    }
+
+    function getDragAfterElement(container, y) {
+      const draggableElements = [...container.querySelectorAll('.block:not(.dragging)')];
+      return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+          return { offset: offset, element: child };
+        } else {
+          return closest;
+        }
+      }, { offset: Number.NEGATIVE_INFINITY }).element;
+    }
+
+    function renderWorkspace() {
+      workspaceContainer.innerHTML = '';
+      if (blockWorkspace.length === 0) {
+        workspaceContainer.innerHTML = '<div style="color:#aaa; text-align:center; padding: 20px;">請從上方拖拉或點擊積木加入</div>';
+        return;
+      }
+
+      blockWorkspace.forEach(block => {
+        const div = document.createElement('div');
+        div.className = 'block';
+        div.dataset.id = block.id;
+        if (block.action === 'stop') div.dataset.action = 'stop';
+        div.draggable = true;
+
+        div.addEventListener('dragstart', handleDragStart);
+        div.addEventListener('dragend', handleDragEnd);
+
+        let inputHtml = '';
+        if (block.action !== 'stop') {
+          inputHtml = `
+            <div class="block-input">
+              長度 
+              <input type="number" value="${block.ms}" min="50" max="5000" step="50" 
+                     onchange="updateBlockMs('${block.id}', this.value)" />
+            </div>
+          `;
+        }
+
+        div.innerHTML = `
+          <div class="block-handle">☰</div>
+          <div class="block-name">${labels[block.action]}</div>
+          ${inputHtml}
+          <button class="block-delete" onclick="removeBlock('${block.id}')">✕</button>
+        `;
+        workspaceContainer.appendChild(div);
+      });
+    }
+
+    // --- 路線繪製與相似度 ---
+    const SCALE = 0.1; // 1000ms = 100px
+
+    function drawRoute(canvasId, route) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // 起點在正中間偏下
+      let x = w / 2;
+      let y = h * 0.8;
+
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#2980b9';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+
+      let hasLine = false;
+
+      route.forEach(step => {
+        if (step.action === 'stop' || step.action === 'rotleft' || step.action === 'rotright') {
+          // 不改變座標，畫個標記
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI*2);
+          ctx.fillStyle = step.action === 'stop' ? '#e74c3c' : '#f1c40f';
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          return;
+        }
+
+        const distance = step.ms * SCALE;
+        if (step.action === 'forward') y -= distance;
+        else if (step.action === 'backward') y += distance;
+        else if (step.action === 'left') x -= distance;
+        else if (step.action === 'right') x += distance;
+
+        ctx.lineTo(x, y);
+        hasLine = true;
+      });
+
+      ctx.strokeStyle = '#2c3e50';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      if (hasLine) ctx.stroke();
+      
+      // 終點
+      ctx.beginPath();
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#e74c3c';
+      ctx.fill();
+    }
+
+    function updateActualRoute() {
+      drawRoute('actualCanvas', blockWorkspace);
+    }
+
+    // --- 隨機路線 ---
+    function generateRandomRoute() {
+      if (requestBusy) return;
+      const directions = ['forward', 'backward', 'left', 'right'];
+      const opposite = { 'forward': 'backward', 'backward': 'forward', 'left': 'right', 'right': 'left' };
+      const lengths = [250, 500, 750, 1000];
+      
+      const steps = Math.floor(Math.random() * 4) + 3; // 3 to 6
+      const canvasW = 500;
+      const canvasH = 500;
+      const padding = 20;
+      
+      let validRoute = false;
+      
+      while (!validRoute) {
+        targetRoute = [];
+        let x = canvasW / 2;
+        let y = canvasH * 0.8;
+        let inBounds = true;
+        let lastDir = null;
+
+        for (let i = 0; i < steps; i++) {
+          let dir;
+          do {
+            dir = directions[Math.floor(Math.random() * directions.length)];
+          } while (lastDir && dir === opposite[lastDir]); // 避免反向
+          
+          const len = lengths[Math.floor(Math.random() * lengths.length)];
+          const distance = len * SCALE;
+          
+          let nx = x;
+          let ny = y;
+          if (dir === 'forward') ny -= distance;
+          else if (dir === 'backward') ny += distance;
+          else if (dir === 'left') nx -= distance;
+          else if (dir === 'right') nx += distance;
+
+          if (nx < padding || nx > canvasW - padding || ny < padding || ny > canvasH - padding) {
+            inBounds = false;
+            break;
+          }
+
+          x = nx;
+          y = ny;
+          targetRoute.push({ action: dir, ms: len });
+          lastDir = dir;
+        }
+
+        if (inBounds) {
+          validRoute = true;
+        }
+      }
+
+      drawRoute('targetCanvas', targetRoute);
+      log("產生新目標路線");
+    }
+
+    // --- API 通訊 (沿用 v7 可靠性邏輯) ---
+    function getBaseUrl() { return baseUrlInput.value.trim().replace(/\/+$/, ""); }
+    function makeUrl(path) {
+      const base = getBaseUrl();
+      if (!base) return "";
+      return base + path;
+    }
+
+    async function fetchWithTimeout(url, timeoutMs) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const response = await fetch(url, { method: "GET", cache: "no-store", signal: controller.signal });
+        const text = await response.text();
+        return { ok: response.ok, status: response.status, text: text.trim() };
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    function parseStatusText(text) {
+      const matchCount = String(text).match(/(?:^|\s)count=(\d+)/);
+      const actionMatch = String(text).match(/(?:^|\s)last_action=([^\s]+)/);
+      const msMatch = String(text).match(/(?:^|\s)last_ms=(\d+)/);
+      return {
+        count: matchCount ? parseInt(matchCount[1], 10) : null,
+        lastAction: actionMatch ? actionMatch[1] : "unknown",
+        lastMs: msMatch ? parseInt(msMatch[1], 10) : null
+      };
+    }
+
+    async function readStatusOnce(attempt = null) {
+      const url = makeUrl("/status");
+      if (!url) return null;
+      try {
+        const result = await fetchWithTimeout(url, STATUS_TIMEOUT_MS);
+        if (result.ok) {
+          const parsed = parseStatusText(result.text);
+          if (parsed.count !== null) {
+            setBadge(connectionStatus, "連線正常", "online");
+            lastKnownCount = parsed.count;
+            if (attempt !== null) log(`狀態讀取第 ${attempt} 次成功：count=${parsed.count}, action=${parsed.lastAction}`);
+            return parsed;
+          }
+        }
+      } catch (e) {
+        if (attempt !== null) log(`狀態讀取第 ${attempt} 次失敗，準備重試...`);
+      }
+      return null;
+    }
+
+    async function runSingleCommandConfirmed(action, ms) {
+      // 1. 初始化先送一次 (取得初始基準次數)
+      let currentCount = lastKnownCount;
+      try {
+        const initStatus = await fetchWithTimeout(makeUrl("/status"), STATUS_TIMEOUT_MS);
+        if (initStatus.ok) {
+          const parsed = parseStatusText(initStatus.text);
+          if (parsed.count !== null) currentCount = parsed.count;
+        }
+        await sleep(800); // 確保連線釋放 (ESP-01S 需要時間關閉 Socket)
+      } catch (e) {
+        // 忽略初始狀態錯誤
+      }
+
+      // 轉換實際傳給車子的指令（修正左移/右移硬體顛倒的問題）
+      let carAction = action;
+      if (action === 'left') carAction = 'right';
+      else if (action === 'right') carAction = 'left';
+
+      const url = makeUrl(`/cmd?action=${encodeURIComponent(carAction)}&ms=${encodeURIComponent(ms)}`);
+      // 因為現在 Arduino 是立刻回傳 OK，所以 Timeout 設為固定的短時間即可
+      const timeoutMs = 2500;
+      let retryCount = 0;
+
+      while (requestBusy && !abortExecution) {
+        retryCount++;
+        if (retryCount > 1) {
+          log(`[自動重送] 第 ${retryCount - 1} 次重送 ${labels[action]}...`);
+          await sleep(450);
+        }
+
+        // 2. 接下來執行動作
+        try {
+          const result = await fetchWithTimeout(url, timeoutMs);
+          if (result.ok && result.text.includes(`OK action=${carAction}`)) {
+            const parsed = parseStatusText(result.text);
+            if (parsed.count !== null) lastKnownCount = parsed.count;
+            
+            // 收到 OK 代表指令已被 Arduino 接收
+            log(`✓ 網路發送成功，前端開始等待車子物理執行 ${ms}ms...`);
+            if (ms > 0) await sleep(ms + 200); // 前端自己倒數等待車子跑完
+            
+            return true;
+          }
+        } catch (e) {
+          log(`網路發送無回應，開始確認次數...`);
+        }
+
+        // 讓 ESP-01S 消化前一個 timeout 造成的 0,CLOSED 並清空 Arduino Serial 緩衝區
+        await sleep(200);
+
+        // 3. 執行完後若沒接收到，送一次去確認次數
+        try {
+          const statusResult = await fetchWithTimeout(makeUrl("/status"), STATUS_TIMEOUT_MS);
+          
+          if (statusResult.ok) {
+            const parsed = parseStatusText(statusResult.text);
+            if (parsed.count !== null) {
+              // 檢查次數是否增加
+              if (currentCount !== null && parsed.count > currentCount) {
+                lastKnownCount = parsed.count;
+                log(`✓ 狀態確認發現指令已送達，前端開始等待執行...`);
+                if (ms > 0) await sleep(ms + 200);
+                return true;
+              } else if (currentCount === null && parsed.lastAction === carAction && parsed.lastMs === ms) {
+                lastKnownCount = parsed.count;
+                log(`✓ 狀態確認(最後動作吻合)發現指令已送達...`);
+                if (ms > 0) await sleep(ms + 200);
+                return true;
+              } else {
+                // 收到回應但次數沒增加，更新基準準備重送
+                log(`確認動作未執行，準備重試...`);
+                currentCount = parsed.count;
+              }
+            }
+          }
+        } catch (e) {
+          // 4. 送完還沒收到回應就繼續送 (回到迴圈開頭重送 /cmd)
+          log(`狀態確認也無回應，準備重試動作...`);
+        }
+
+        // 確保下一輪重試或確認前，連線已完全乾淨釋放
+        await sleep(200);
+      }
+      
+      return false;
+    }
+
+    // --- 執行積木 ---
+    async function executeBlocks() {
+      if (blockWorkspace.length === 0) {
+        log("工作區是空的！");
+        return;
+      }
+      if (!getBaseUrl()) {
+        setBadge(connectionStatus, "請輸入車子網址", "offline");
+        return;
+      }
+
+      setLock(true, "執行積木中...");
+      isExecutingBlocks = true;
+      abortExecution = false;
+
+      // 取得初始狀態
+      if (lastKnownCount === null) {
+        await readStatusOnce();
+        await sleep(800); // 確保 ESP-01S 釋放 socket
+      }
+
+      try {
+        for (let i = 0; i < blockWorkspace.length; i++) {
+          if (abortExecution) {
+            log("執行已中斷。");
+            break;
+          }
+
+          const block = blockWorkspace[i];
+          const blockEl = workspaceContainer.querySelector(`[data-id="${block.id}"]`);
+          
+          // UI 標記
+          document.querySelectorAll('.block').forEach(el => el.classList.remove('running'));
+          if (blockEl) blockEl.classList.add('running');
+          
+          log(`執行第 ${i+1} 步: ${labels[block.action]} (${block.ms}ms)`);
+
+          const success = await runSingleCommandConfirmed(block.action, block.ms);
+          if (!success && !abortExecution) {
+            log(`第 ${i+1} 步執行異常，中止。`);
+            break;
+          }
+          
+          // 指令間必須有足夠停頓，讓 ESP-01S 關閉前一個 HTTP 連線並釋放 Socket
+          await sleep(800);
+        }
+      } finally {
+        document.querySelectorAll('.block').forEach(el => el.classList.remove('running'));
+        isExecutingBlocks = false;
+        setLock(false);
+        log("執行結束。");
+      }
+    }
+
+    // --- 手動控制 (不透過積木) ---
+    async function executeManual(action) {
+      if (requestBusy && action !== 'stop') return; // 鎖定時只允許 stop
+      if (!getBaseUrl()) return;
+
+      const ms = action === 'stop' ? 0 : 250;
+      
+      if (action === 'stop') {
+        abortExecution = true; // 中斷積木執行
+        // 立即發送 stop
+        fetch(makeUrl(`/cmd?action=stop&ms=0`)).catch(e=>console.error(e));
+        log("發送緊急停止指令！");
+        return;
+      }
+
+      setLock(true, `手動：${labels[action]}`);
+      log(`手動執行: ${labels[action]}`);
+      try {
+        await runSingleCommandConfirmed(action, ms);
+      } finally {
+        if (!isExecutingBlocks) setLock(false);
+      }
+    }
+
+
+    // --- 事件綁定 ---
+    document.querySelectorAll('.toolbox button').forEach(btn => {
+      btn.addEventListener('click', () => addBlock(btn.dataset.addBlock));
+    });
+
+    workspaceContainer.addEventListener('dragover', handleDragOver);
+
+    generateRouteBtn.addEventListener('click', generateRandomRoute);
+    
+    runBlocksBtn.addEventListener('click', executeBlocks);
+    
+    emergencyStopBtn.addEventListener('click', () => {
+      executeManual('stop');
+    });
+
+    clearBlocksBtn.addEventListener('click', () => {
+      if (requestBusy) return;
+      if (confirm('確定要清空工作區嗎？')) {
+        blockWorkspace = [];
+        renderWorkspace();
+        updateActualRoute();
+      }
+    });
+
+    document.querySelectorAll('.pad button').forEach(btn => {
+      btn.addEventListener('click', () => executeManual(btn.dataset.manual));
+    });
+
+    statusBtn.addEventListener('click', async () => {
+      if (requestBusy) return;
+      setLock(true, "檢查連線中");
+      const c = await readStatusOnce();
+      if (c === null) setBadge(connectionStatus, "連線失敗", "offline");
+      setLock(false);
+    });
+
+    // 初始化
+    workspaceContainer.innerHTML = '<div style="color:#aaa; text-align:center; padding: 20px;">請從上方拖拉或點擊積木加入</div>';
+  </script>
+</body>
+</html>
